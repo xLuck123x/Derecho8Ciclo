@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mi Horario Universitario</title>
+    <style>
+        /* =========================================
+           VARIABLES Y ESTILOS GLOBALES
+           ========================================= */
+        :root {
+            --primary-color: #2c3e50;
+            --bg-color: #f4f7f6;
+            --text-color: #333;
+            --error-color: #e74c3c;
+            --border-color: #ddd;
+            /* Configuración del calendario */
+            --hour-height: 60px; /* Altura de cada hora en píxeles */
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 {
+            text-align: center;
+            color: var(--primary-color);
+            margin-bottom: 20px;
+        }
+
+        /* =========================================
+           CONTENEDOR PRINCIPAL
+           ========================================= */
+        .container {
+            display: flex;
+            gap: 20px;
+            max-width: 1400px;
+            margin: 0 auto;
+            align-items: flex-start;
+        }
+
+        /* Panel lateral para seleccionar cursos */
+        .sidebar {
+            width: 320px;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            flex-shrink: 0;
+            /* Se eliminó el scroll interno para que se muestre completo */
+        }
+
+        .course-group {
+            margin-bottom: 18px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #eee;
+        }
+        .course-group:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+
+        .course-group label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 13px;
+            color: #2c3e50;
+        }
+
+        .course-group select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            font-size: 13px;
+            outline: none;
+            transition: border-color 0.3s;
+            background-color: #fafafa;
+        }
+
+        .course-group select:focus {
+            border-color: #3498db;
+            background-color: #fff;
+        }
+
+        /* =========================================
+           CALENDARIO (GRILLA)
+           ========================================= */
+        .calendar-wrapper {
+            flex-grow: 1;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            /* Se eliminó el position: sticky para que baje con la página natural */
+        }
+
+        .calendar-header {
+            display: flex;
+            background: #2c3e50;
+            color: white;
+        }
+
+        .time-col-header {
+            width: 60px; /* Espacio para las etiquetas de hora */
+            flex-shrink: 0;
+            border-right: 1px solid #34495e;
+        }
+
+        .day-header {
+            flex: 1;
+            text-align: center;
+            padding: 12px 0;
+            font-weight: bold;
+            font-size: 14px;
+            border-right: 1px solid #34495e;
+        }
+        .day-header:last-child { border-right: none; }
+
+        .calendar-scroll-area {
+            /* Se eliminó el scroll interno para que se muestre completo */
+        }
+
+        .calendar-body {
+            display: flex;
+            position: relative;
+        }
+
+        /* Columna de etiquetas de tiempo (eje vertical) */
+        .time-labels {
+            width: 60px;
+            flex-shrink: 0;
+            border-right: 1px solid var(--border-color);
+            background: #f8f9fa;
+        }
+
+        .time-label {
+            height: var(--hour-height);
+            text-align: right;
+            padding-right: 8px;
+            box-sizing: border-box;
+            font-size: 11px;
+            font-weight: bold;
+            color: #7f8c8d;
+            position: relative;
+            top: 0px; /* Ajustado para que baje un poco más y no cruce la línea */
+            /* Antes era -7px, probar con 0 o valores positivos si es necesario */
+            padding-top: 5px; /* Añade un poco de espacio extra */
+        }
+
+        /* Columnas de los días */
+        .day-col {
+            flex: 1;
+            border-right: 1px solid var(--border-color);
+            position: relative;
+            background-color: #fff;
+        }
+        .day-col:last-child { border-right: none; }
+
+        /* Líneas horizontales de la grilla */
+        .grid-lines {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            pointer-events: none;
+        }
+        .grid-line {
+            height: var(--hour-height);
+            border-bottom: 1px dashed #e0e0e0;
+            box-sizing: border-box;
+        }
+        /* Línea media hora sutil */
+        .grid-line::after {
+            content: '';
+            display: block;
+            border-bottom: 1px dotted #f0f0f0;
+            height: 50%;
+        }
+
+        /* Bloques de los cursos renderizados */
+        .event {
+            position: absolute;
+            left: 2px;
+            right: 2px;
+            border-radius: 4px;
+            padding: 6px 8px; /* Padding incrementado ligeramente */
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            overflow: hidden;
+            transition: all 0.3s ease;
+            display: flex;
+            flex-direction: column;
+            border-left: 4px solid rgba(0,0,0,0.2);
+            color: #333;
+        }
+        .event:hover {
+            z-index: 10;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            filter: brightness(0.95);
+        }
+        .event-title {
+            font-weight: bold;
+            margin-bottom: 2px;
+            line-height: 1.2;
+            font-size: 13px; /* Agrandado */
+        }
+        .event-time {
+            font-size: 11.5px; /* Agrandado */
+            opacity: 0.85;
+            font-weight: 600;
+        }
+        .event-type {
+            font-size: 12.5px; /* Agrandado más */
+            font-style: italic;
+            margin-top: 2px;
+            color: #444;
+        }
+
+        /* =========================================
+           MENSAJE DE ERROR (CRUCES)
+           ========================================= */
+        #error-message {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.6);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-content {
+            background-color: white;
+            padding: 30px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+            text-align: center;
+            max-width: 400px;
+            width: 90%;
+            position: relative;
+            border-top: 5px solid var(--error-color);
+        }
+        #error-text {
+            color: #333;
+            font-size: 16px;
+            margin-bottom: 25px;
+            display: block;
+            white-space: pre-wrap; /* Mantiene los saltos de línea */
+            line-height: 1.5;
+        }
+        .ok-btn {
+            background-color: var(--error-color);
+            color: white;
+            border: none;
+            padding: 10px 30px;
+            font-size: 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background-color 0.3s;
+        }
+        .ok-btn:hover {
+            background-color: #c0392b;
+        }
+        .close-btn {
+            position: absolute;
+            right: 15px;
+            top: 15px;
+            cursor: pointer;
+            font-weight: bold;
+            color: #aaa;
+            font-size: 18px;
+        }
+        .close-btn:hover {
+            color: #333;
+        }
+
+        @media (max-width: 1000px) {
+            .container { flex-direction: column; }
+            .sidebar { width: 100%; box-sizing: border-box; max-height: none; }
+            .calendar-wrapper { width: 100%; overflow-x: auto; position: static; }
+            .calendar-header, .calendar-body { min-width: 800px; }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Horario UPAO Derecho 8vo Ciclo</h1>
+
+    <!-- Contenedor del mensaje de error para cruces -->
+    <div id="error-message">
+        <div class="modal-content">
+            <span class="close-btn" onclick="hideError()">✕</span>
+            <p id="error-text"></p>
+            <button class="ok-btn" onclick="hideError()">OK</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- Panel de Selección de Cursos -->
+        <div class="sidebar" id="selectors-container">
+            <h2 style="margin-top:0; font-size:18px; color:var(--primary-color);">Mis Cursos</h2>
+            <p style="font-size: 12px; color: #666; margin-bottom: 20px;">Selecciona una opción para cada curso. El sistema te avisará si hay cruces.</p>
+            <!-- Los selectores se inyectarán aquí vía JS -->
+        </div>
+
+        <!-- Panel del Calendario -->
+        <div class="calendar-wrapper">
+            <div class="calendar-header">
+                <div class="time-col-header"></div>
+                <div class="day-header">Lunes</div>
+                <div class="day-header">Martes</div>
+                <div class="day-header">Miércoles</div>
+                <div class="day-header">Jueves</div>
+                <div class="day-header">Viernes</div>
+                <div class="day-header">Sábado</div>
+            </div>
+            
+            <div class="calendar-scroll-area">
+                <div class="calendar-body" id="calendar-body">
+                    <!-- Etiquetas de tiempo (izq) -->
+                    <div class="time-labels" id="time-labels"></div>
+
+                    <!-- Columnas de los 6 días (Lunes=1 a Sábado=6) -->
+                    <div class="day-col" id="day-1"><div class="grid-lines" id="gl-1"></div></div>
+                    <div class="day-col" id="day-2"><div class="grid-lines" id="gl-2"></div></div>
+                    <div class="day-col" id="day-3"><div class="grid-lines" id="gl-3"></div></div>
+                    <div class="day-col" id="day-4"><div class="grid-lines" id="gl-4"></div></div>
+                    <div class="day-col" id="day-5"><div class="grid-lines" id="gl-5"></div></div>
+                    <div class="day-col" id="day-6"><div class="grid-lines" id="gl-6"></div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================================================
+           1. ESTRUCTURA DE DATOS (TUS HORARIOS CON TEORÍA Y PRÁCTICA)
+           ========================================================================= */
+        const coursesData = [
+            {
+                id: 'c1',
+                name: 'DERECHO CIVIL VI: FAMILIA',
+                color: '#ffb3ba', // Rosa pastel
+                groups: [
+                    { groupId: 'g1', label: 'Opción 1 (Staff) - Vie/Sáb', sessions: [{ day: 5, start: '07:00', end: '09:40', type: 'Teoría' }, { day: 6, start: '10:40', end: '12:25', type: 'Práctica' }] },
+                    { groupId: 'g2', label: 'Opción 2 (Staff) - Jue/Vie', sessions: [{ day: 4, start: '07:00', end: '09:40', type: 'Teoría' }, { day: 5, start: '09:45', end: '11:30', type: 'Práctica' }] },
+                    { groupId: 'g3', label: 'Opción 3 (Staff/Mauricio) - Mar/Mié', sessions: [{ day: 2, start: '14:20', end: '17:00', type: 'Teoría' }, { day: 3, start: '14:20', end: '16:05', type: 'Práctica' }] },
+                    { groupId: 'g4', label: 'Opción 4 (Mauricio) - Mié/Jue', sessions: [{ day: 3, start: '16:10', end: '18:50', type: 'Teoría' }, { day: 4, start: '16:10', end: '17:55', type: 'Práctica' }] }
+                ]
+            },
+            {
+                id: 'c2',
+                name: 'DERECHO PROCESAL ADMINISTRATIVO',
+                color: '#ffdfba', // Naranja pastel
+                groups: [
+                    { groupId: 'g1', label: 'Opción 1 (Vilchez) - Lun/Jue', sessions: [{ day: 1, start: '16:10', end: '17:00', type: 'Teoría' }, { day: 1, start: '17:05', end: '18:50', type: 'Teoría' }, { day: 4, start: '18:00', end: '19:45', type: 'Práctica' }] },
+                    { groupId: 'g2', label: 'Opción 2 (Prieto) - Mar/Mié', sessions: [{ day: 2, start: '07:00', end: '07:50', type: 'Teoría' }, { day: 2, start: '07:55', end: '09:40', type: 'Teoría' }, { day: 3, start: '07:00', end: '08:45', type: 'Práctica' }] },
+                    { groupId: 'g3', label: 'Opción 3 (Pelaez) - Mié/Sáb', sessions: [{ day: 3, start: '18:55', end: '19:45', type: 'Teoría' }, { day: 3, start: '19:50', end: '21:35', type: 'Teoría' }, { day: 6, start: '16:10', end: '17:55', type: 'Práctica' }] },
+                    { groupId: 'g4', label: 'Opción 4 (Prieto) - Mié/Jue', sessions: [{ day: 3, start: '09:45', end: '10:35', type: 'Teoría' }, { day: 3, start: '10:40', end: '12:25', type: 'Teoría' }, { day: 4, start: '12:30', end: '14:15', type: 'Práctica' }] }
+                ]
+            },
+            {
+                id: 'c3',
+                name: 'DERECHO PROCESAL CONSTITUCIONAL',
+                color: '#fdfd96', // Amarillo pastel
+                groups: [
+                    { groupId: 'g1', label: 'Opción 1 (Henriquez) - Lun/Mié', sessions: [{ day: 1, start: '19:50', end: '20:40', type: 'Teoría' }, { day: 1, start: '20:45', end: '22:30', type: 'Teoría' }, { day: 3, start: '20:45', end: '22:30', type: 'Práctica' }] },
+                    { groupId: 'g2', label: 'Opción 2 (Henriquez) - Mar/Mié', sessions: [{ day: 2, start: '07:00', end: '07:50', type: 'Teoría' }, { day: 2, start: '07:55', end: '09:40', type: 'Teoría' }, { day: 3, start: '07:00', end: '08:45', type: 'Práctica' }] },
+                    { groupId: 'g3', label: 'Opción 3 (Calle) - Lun/Jue', sessions: [{ day: 1, start: '11:35', end: '12:25', type: 'Teoría' }, { day: 1, start: '12:30', end: '14:15', type: 'Teoría' }, { day: 4, start: '10:40', end: '12:25', type: 'Práctica' }] },
+                    { groupId: 'g4', label: 'Opción 4 (Calle) - Lun/Jue', sessions: [{ day: 1, start: '08:50', end: '09:40', type: 'Teoría' }, { day: 1, start: '09:45', end: '11:30', type: 'Teoría' }, { day: 4, start: '08:50', end: '10:35', type: 'Práctica' }] }
+                ]
+            },
+            {
+                id: 'c4',
+                name: 'DERECHO PROCESAL DEL TRABAJO',
+                color: '#baffc9', // Verde pastel
+                groups: [
+                    { groupId: 'g1', label: 'Opción 1 (Malca) - Mar/Jue', sessions: [{ day: 2, start: '18:00', end: '19:45', type: 'Teoría' }, { day: 4, start: '19:50', end: '21:35', type: 'Práctica' }] },
+                    { groupId: 'g2', label: 'Opción 2 (Malca) - Mar/Jue', sessions: [{ day: 2, start: '19:50', end: '21:35', type: 'Teoría' }, { day: 4, start: '18:00', end: '19:45', type: 'Práctica' }] },
+                    { groupId: 'g3', label: 'Opción 3 (Carranza) - Sábado', sessions: [{ day: 6, start: '08:50', end: '10:35', type: 'Teoría' }, { day: 6, start: '10:40', end: '12:25', type: 'Práctica' }] },
+                    { groupId: 'g4', label: 'Opción 4 (Carranza) - Martes', sessions: [{ day: 2, start: '10:40', end: '12:25', type: 'Teoría' }, { day: 2, start: '12:30', end: '14:15', type: 'Práctica' }] }
+                ]
+            },
+            {
+                id: 'c5',
+                name: 'PRÁCTICA JURÍDICA I',
+                color: '#bae1ff', // Azul pastel
+                groups: [
+                    { groupId: 'g1', label: 'Opción 1 (Zegarra) - Lun/Mar', sessions: [{ day: 1, start: '08:50', end: '10:35', type: 'Teoría' }, { day: 2, start: '10:40', end: '12:25', type: 'Práctica' }] },
+                    { groupId: 'g2', label: 'Opción 2 (Zegarra) - Lun/Mié', sessions: [{ day: 1, start: '11:35', end: '13:20', type: 'Teoría' }, { day: 3, start: '08:50', end: '10:35', type: 'Práctica' }] },
+                    { groupId: 'g3', label: 'Opción 3 (Zegarra) - Jue/Vie', sessions: [{ day: 4, start: '07:00', end: '08:45', type: 'Teoría' }, { day: 5, start: '09:45', end: '11:30', type: 'Práctica' }] },
+                    { groupId: 'g4', label: 'Opción 4 (Zegarra) - Lun/Mié', sessions: [{ day: 1, start: '07:00', end: '08:45', type: 'Teoría' }, { day: 3, start: '12:30', end: '14:15', type: 'Práctica' }] },
+                    { groupId: 'g5', label: 'Opción 5 (Zegarra) - Sábado', sessions: [{ day: 6, start: '18:55', end: '20:40', type: 'Teoría' }, { day: 6, start: '20:45', end: '22:30', type: 'Práctica' }] },
+                    { groupId: 'g6', label: 'Opción 6 (Zegarra) - Martes', sessions: [{ day: 2, start: '16:10', end: '17:55', type: 'Teoría' }, { day: 2, start: '18:00', end: '19:45', type: 'Práctica' }] },
+                    { groupId: 'g7', label: 'Opción 7 (Zegarra) - Jueves', sessions: [{ day: 4, start: '14:20', end: '16:05', type: 'Teoría' }, { day: 4, start: '16:10', end: '17:55', type: 'Práctica' }] }
+                ]
+            },
+            {
+                id: 'c6',
+                name: 'DERECHO PROCESAL PENAL II',
+                color: '#e1baff', // Morado pastel
+                groups: [
+                    { groupId: 'g1', label: 'Opción 1 (Loyola) - Mar/Mié', sessions: [{ day: 2, start: '19:50', end: '20:40', type: 'Teoría' }, { day: 2, start: '20:45', end: '22:30', type: 'Teoría' }, { day: 3, start: '18:55', end: '20:40', type: 'Práctica' }] },
+                    { groupId: 'g2', label: 'Opción 2 (Staff) - Mié/Jue', sessions: [{ day: 3, start: '18:55', end: '19:45', type: 'Teoría' }, { day: 3, start: '19:50', end: '21:35', type: 'Teoría' }, { day: 4, start: '18:00', end: '19:45', type: 'Práctica' }] },
+                    { groupId: 'g3', label: 'Opción 3 (Arana) - Lun/Vie', sessions: [{ day: 1, start: '18:55', end: '19:45', type: 'Teoría' }, { day: 1, start: '19:50', end: '21:35', type: 'Teoría' }, { day: 5, start: '18:55', end: '20:40', type: 'Práctica' }] },
+                    { groupId: 'g4', label: 'Opción 4 (Staff/Atoche) - Vie/Sáb', sessions: [{ day: 5, start: '07:00', end: '07:50', type: 'Teoría' }, { day: 5, start: '07:55', end: '09:40', type: 'Teoría' }, { day: 6, start: '07:00', end: '08:45', type: 'Práctica' }] }
+                ]
+            },
+            {
+                id: 'c7',
+                name: 'MECANISMOS ALTERNATIVOS DE RES.',
+                color: '#ffb3e6', // Fucsia/Rosa claro
+                groups: [
+                    { groupId: 'g1', label: 'Opción 1 (Aguilar) - Viernes', sessions: [{ day: 5, start: '18:00', end: '19:45', type: 'Teoría' }, { day: 5, start: '19:50', end: '21:35', type: 'Práctica' }] },
+                    { groupId: 'g2', label: 'Opción 2 (Aguilar) - Mar/Mié', sessions: [{ day: 2, start: '14:20', end: '16:05', type: 'Teoría' }, { day: 3, start: '14:20', end: '16:05', type: 'Práctica' }] },
+                    { groupId: 'g3', label: 'Opción 3 (Aguilar) - Jueves', sessions: [{ day: 4, start: '10:40', end: '12:25', type: 'Teoría' }, { day: 4, start: '12:30', end: '14:15', type: 'Práctica' }] },
+                    { groupId: 'g4', label: 'Opción 4 (Aguilar) - Martes', sessions: [{ day: 2, start: '07:00', end: '08:45', type: 'Teoría' }, { day: 2, start: '08:50', end: '10:35', type: 'Práctica' }] }
+                ]
+            },
+            {
+                id: 'c8',
+                name: 'CONTRATACIONES DEL ESTADO',
+                color: '#a0e8e0', // Menta
+                groups: [
+                    { groupId: 'g1', label: 'Opción 1 (Aguilar) - Miércoles', sessions: [{ day: 3, start: '19:50', end: '20:40', type: 'Teoría' }, { day: 3, start: '20:45', end: '22:30', type: 'Práctica' }] }
+                ]
+            },
+            {
+                id: 'c9',
+                name: 'DERECHO ELECTORAL',
+                color: '#f0e68c', // Caqui / Dorado suave
+                groups: [
+                    { groupId: 'g1', label: 'Opción 1 (Fernandez) - Sábado', sessions: [{ day: 6, start: '07:00', end: '07:50', type: 'Teoría' }, { day: 6, start: '07:55', end: '09:40', type: 'Práctica' }] }
+                ]
+            },
+            {
+                id: 'c10',
+                name: 'CRIMINOLOGÍA',
+                color: '#c0d6e4', // Gris azulado
+                groups: [
+                    { groupId: 'g1', label: 'Opción 1 (Veneros) - Viernes', sessions: [{ day: 5, start: '16:10', end: '17:00', type: 'Teoría' }, { day: 5, start: '17:05', end: '18:50', type: 'Práctica' }] }
+                ]
+            },
+            {
+                id: 'c11',
+                name: 'ANÁLISIS ECONÓMICO DEL DERECHO',
+                color: '#e6ccff', // Lavanda
+                groups: [
+                    { groupId: 'g1', label: 'Opción 1 (Aguilar Krugg) - Jueves', sessions: [{ day: 4, start: '19:50', end: '20:40', type: 'Teoría' }, { day: 4, start: '20:45', end: '22:30', type: 'Práctica' }] }
+                ]
+            }
+        ];
+
+        /* =========================================================================
+           2. ESTADO DE LA APLICACIÓN
+           ========================================================================= */
+        let selectedCourses = {}; 
+
+        // Rango del calendario: 7:00 AM a 11:00 PM (23:00) para cubrir turnos noche
+        const START_HOUR = 7; 
+        const END_HOUR = 23;  
+        const HOUR_HEIGHT = 60; 
+
+        /* =========================================================================
+           3. FUNCIONES DE UTILIDAD
+           ========================================================================= */
+        
+        function timeToDecimal(timeStr) {
+            const [hours, minutes] = timeStr.split(':').map(Number);
+            return hours + (minutes / 60);
+        }
+
+        function getGroupData(courseId, groupId) {
+            const course = coursesData.find(c => c.id === courseId);
+            return course.groups.find(g => g.groupId === groupId);
+        }
+
+        function showError(msg) {
+            const errorDiv = document.getElementById('error-message');
+            document.getElementById('error-text').innerText = msg;
+            errorDiv.style.display = 'flex'; // Usamos flex para centrar la ventana en pantalla
+            // Eliminamos el temporizador para que no se cierre solo
+        }
+
+        function hideError() {
+            document.getElementById('error-message').style.display = 'none';
+        }
+
+        /* =========================================
+           4. LÓGICA DE VALIDACIÓN DE CRUCES
+           ========================================================================= */
+        function checkConflicts(newCourseId, newGroupId) {
+            const newGroup = getGroupData(newCourseId, newGroupId);
+            const newCourseName = coursesData.find(c => c.id === newCourseId).name;
+
+            for (const [existingCourseId, existingGroupId] of Object.entries(selectedCourses)) {
+                if (existingCourseId === newCourseId) continue;
+
+                const existingGroup = getGroupData(existingCourseId, existingGroupId);
+                const existingCourseName = coursesData.find(c => c.id === existingCourseId).name;
+
+                for (const newSession of newGroup.sessions) {
+                    for (const existingSession of existingGroup.sessions) {
+                        
+                        if (newSession.day === existingSession.day) {
+                            const newStart = timeToDecimal(newSession.start);
+                            const newEnd = timeToDecimal(newSession.end);
+                            const exStart = timeToDecimal(existingSession.start);
+                            const exEnd = timeToDecimal(existingSession.end);
+
+                            if (newStart < exEnd && newEnd > exStart) {
+                                return `🚨 ¡CRUCE DETECTADO! \n"${newCourseName}" choca con "${existingCourseName}" el ${getDayName(newSession.day)} a las ${newSession.start}.`;
+                            }
+                        }
+                    }
+                }
+            }
+            return null; 
+        }
+
+        function getDayName(dayIndex) {
+            const days = ["", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+            return days[dayIndex];
+        }
+
+        /* =========================================================================
+           5. INTERACCIÓN Y RENDERIZADO (UI)
+           ========================================================================= */
+
+        function handleSelection(event, courseId) {
+            hideError();
+            const selectedGroupId = event.target.value;
+
+            if (!selectedGroupId) {
+                delete selectedCourses[courseId];
+                renderCalendar();
+                return;
+            }
+
+            const conflictError = checkConflicts(courseId, selectedGroupId);
+
+            if (conflictError) {
+                showError(conflictError);
+                event.target.value = selectedCourses[courseId] || ""; // Revertir
+            } else {
+                selectedCourses[courseId] = selectedGroupId;
+                renderCalendar();
+            }
+        }
+
+        function renderSelectors() {
+            const container = document.getElementById('selectors-container');
+            
+            coursesData.forEach(course => {
+                const div = document.createElement('div');
+                div.className = 'course-group';
+                
+                const label = document.createElement('label');
+                label.innerText = course.name;
+                label.innerHTML += ` <span style="display:inline-block; width:14px; height:14px; background:${course.color}; border-radius:3px; margin-left:5px; border:1px solid #ccc; vertical-align:middle;"></span>`;
+                
+                const select = document.createElement('select');
+                select.onchange = (e) => handleSelection(e, course.id);
+                
+                const defaultOpt = document.createElement('option');
+                defaultOpt.value = "";
+                defaultOpt.innerText = "-- No llevar este curso --";
+                select.appendChild(defaultOpt);
+                
+                course.groups.forEach(group => {
+                    const opt = document.createElement('option');
+                    opt.value = group.groupId;
+
+                    // Extraer la primera parte del label (ej. "Opción 1 (Vilchez)")
+                    const baseLabel = group.label.split(' - ')[0];
+
+                    // Construir el texto detallado de los horarios
+                    const horariosDetalle = group.sessions.map(s => {
+                        const diaCorto = getDayName(s.day).substring(0, 3);
+                        return `${diaCorto} ${s.start}-${s.end}`;
+                    }).join(', ');
+
+                    opt.innerText = `${baseLabel} | ${horariosDetalle}`;
+                    select.appendChild(opt);
+                });
+                
+                div.appendChild(label);
+                div.appendChild(select);
+                container.appendChild(div);
+            });
+        }
+
+        function initCalendarGrid() {
+            const timeLabelsContainer = document.getElementById('time-labels');
+            const totalHours = END_HOUR - START_HOUR + 1; 
+            
+            document.getElementById('calendar-body').style.height = `${totalHours * HOUR_HEIGHT}px`;
+
+            for (let i = START_HOUR; i <= END_HOUR; i++) {
+                const label = document.createElement('div');
+                label.className = 'time-label';
+                label.innerText = `${i.toString().padStart(2, '0')}:00`;
+                timeLabelsContainer.appendChild(label);
+
+                for (let day = 1; day <= 6; day++) {
+                    const gridLineContainer = document.getElementById(`gl-${day}`);
+                    const line = document.createElement('div');
+                    line.className = 'grid-line';
+                    gridLineContainer.appendChild(line);
+                }
+            }
+        }
+
+        function renderCalendar() {
+            // Limpiar
+            for (let day = 1; day <= 6; day++) {
+                const dayCol = document.getElementById(`day-${day}`);
+                const events = dayCol.querySelectorAll('.event');
+                events.forEach(e => e.remove());
+            }
+
+            // Dibujar
+            for (const [courseId, groupId] of Object.entries(selectedCourses)) {
+                const course = coursesData.find(c => c.id === courseId);
+                const group = getGroupData(courseId, groupId);
+
+                group.sessions.forEach(session => {
+                    const startDec = timeToDecimal(session.start);
+                    const endDec = timeToDecimal(session.end);
+                    
+                    const topPos = (startDec - START_HOUR) * HOUR_HEIGHT;
+                    const height = (endDec - startDec) * HOUR_HEIGHT;
+
+                    const eventBlock = document.createElement('div');
+                    eventBlock.className = 'event';
+                    eventBlock.style.backgroundColor = course.color;
+                    eventBlock.style.top = `${topPos}px`;
+                    eventBlock.style.height = `${height}px`;
+
+                    // Formatear nombre corto para que quepa bien
+                    let shortName = course.name.replace('DERECHO ', 'D. ').replace('PROCESAL ', 'PROC. ');
+
+                    // Renderizar con el indicador de Teoría/Práctica
+                    eventBlock.innerHTML = `
+                        <div class="event-title">${shortName}</div>
+                        <div class="event-time">${session.start} - ${session.end}</div>
+                        <div class="event-type">${session.type}</div>
+                    `;
+
+                    const dayCol = document.getElementById(`day-${session.day}`);
+                    if (dayCol) {
+                        dayCol.appendChild(eventBlock);
+                    }
+                });
+            }
+        }
+
+        window.onload = () => {
+            initCalendarGrid();
+            renderSelectors();
+        };
+
+    </script>
+</body>
+</html>
